@@ -478,7 +478,9 @@
   function verdict(seconds) {
     if (seconds < 1) return 'Cracked instantly';
     if (seconds < 3600) return 'Cracked in under an hour';
+    if (seconds < 86400) return 'Cracked within a day';
     if (seconds < 86400 * 30) return 'Cracked within a month';
+    if (seconds < 31557600) return 'Cracked within a year';
     if (seconds < 31557600 * 100) return 'Resists for years';
     return 'Out of practical reach';
   }
