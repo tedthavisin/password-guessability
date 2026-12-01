@@ -1,0 +1,3 @@
+# Raw downloads (RockYou alone is 255 MB). Rebuild with scripts/fetch_data.sh.
+data/raw/
+.DS_Store
