@@ -1,0 +1,107 @@
+{
+  "password": {
+    "log10": 0.3,
+    "weakest": "dictionary",
+    "meter": "Weak"
+  },
+  "P@ssw0rd!": {
+    "log10": 3.52,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "Summer2024!": {
+    "log10": 6.23,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "Dragon$2025": {
+    "log10": 5.69,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "Jessica1990": {
+    "log10": 4.12,
+    "weakest": "rules",
+    "meter": "Good"
+  },
+  "qwerty12345": {
+    "log10": 3.32,
+    "weakest": "dictionary",
+    "meter": "Fair"
+  },
+  "Tr0ub4dor&3": {
+    "log10": 16.35,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "correcthorsebatterystaple": {
+    "log10": 15.13,
+    "weakest": "rules",
+    "meter": "Fair"
+  },
+  "blue-Otter-candle-91": {
+    "log10": 20.79,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "qwerty123": {
+    "log10": 2.49,
+    "weakest": "dictionary",
+    "meter": "Fair"
+  },
+  "kazteZ-rizwak-gibwy6": {
+    "log10": 30.97,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "HelloWorld!": {
+    "log10": 6.99,
+    "weakest": "rules",
+    "meter": "Good"
+  },
+  "OtterCowSnakeBootFrog": {
+    "log10": 21.6,
+    "weakest": "rules",
+    "meter": "Good"
+  },
+  "Xk9#mQ2$vL": {
+    "log10": 19.78,
+    "weakest": "bruteforce",
+    "meter": "Strong"
+  },
+  "Password": {
+    "log10": 1.7,
+    "weakest": "rules",
+    "meter": "Fair"
+  },
+  "Password1": {
+    "log10": 2.79,
+    "weakest": "rules",
+    "meter": "Good"
+  },
+  "P@ssw0rd": {
+    "log10": 1.7,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "P@ssw0rd1": {
+    "log10": 3,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "P@ssw0rd1!": {
+    "log10": 5,
+    "weakest": "rules",
+    "meter": "Strong"
+  },
+  "iloveyou123": {
+    "log10": 3.7,
+    "weakest": "rules",
+    "meter": "Fair"
+  },
+  "kT7#q": {
+    "log10": 9.89,
+    "weakest": "bruteforce",
+    "meter": "Weak"
+  }
+}

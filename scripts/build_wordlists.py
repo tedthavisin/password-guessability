@@ -6,50 +6,108 @@ Usage (from the repo root):
 
 The prototype loads wordlists.js with a <script> tag, so it works from file://
 without a web server. Node scripts load the same file with require().
+
+Every list is in the order an attacker would try it (most common first), so an entry's
+position is its guess cost. The one exception is the tail of the names list: names that are
+only in the unordered SecLists list come after the ranked census names, and the estimator
+charges each of them the full size of the names list.
 """
 
 import json
 import pathlib
+import unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "prototype" / "wordlists.js"
 
+SPANISH_LIMIT = 30000
+
 SOURCES = {
     "passwords": {
-        "file": "xato-top100k.txt",
         "name": "xato.net 10-million-password list, top 100,000 (SecLists)",
         "url": "https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt",
     },
     "english": {
-        "file": "english-20k.txt",
         "name": "20,000 most common English words (google-10000-english)",
         "url": "https://github.com/first20hours/google-10000-english/blob/master/20k.txt",
+    },
+    "names": {
+        "name": "US first names: 1990 census lists in frequency order (from zxcvbn), plus SecLists names",
+        "url": "https://github.com/dropbox/zxcvbn/tree/master/data",
+    },
+    "spanish": {
+        "name": f"{SPANISH_LIMIT:,} most common Spanish words in film subtitles (FrequencyWords, OpenSubtitles 2018)",
+        "url": "https://github.com/hermitdave/FrequencyWords/tree/master/content/2018/es",
     },
 }
 
 
-def load(path: pathlib.Path) -> list[str]:
-    """Read one entry per line, keep first occurrence order, drop blanks and non-printable ASCII."""
+def read_lines(path: pathlib.Path, encoding: str = "latin-1") -> list[str]:
+    return [line.rstrip("\r") for line in path.read_text(encoding=encoding).splitlines()]
+
+
+def dedupe(words) -> list[str]:
     seen, out = set(), []
-    for line in path.read_text(encoding="latin-1").splitlines():
-        word = line.rstrip("\r")
-        if not word or word in seen:
-            continue
-        if not all(32 <= ord(c) < 127 for c in word):
-            continue
-        seen.add(word)
-        out.append(word)
+    for w in words:
+        if w and w not in seen:
+            seen.add(w)
+            out.append(w)
     return out
 
 
+def printable(word: str) -> bool:
+    return all(32 <= ord(c) < 127 for c in word)
+
+
+def fold(word: str) -> str:
+    """Lowercase and strip accents (miércoles -> miercoles); '' if anything but a-z is left."""
+    w = unicodedata.normalize("NFKD", word.strip().lower())
+    w = "".join(c for c in w if not unicodedata.combining(c))
+    return w if w.isascii() and w.isalpha() else ""
+
+
+def load_passwords() -> list[str]:
+    return dedupe(w for w in read_lines(RAW / "xato-top100k.txt") if printable(w))
+
+
+def load_english() -> list[str]:
+    return dedupe(w for w in read_lines(RAW / "english-20k.txt") if printable(w))
+
+
+def load_names() -> tuple[list[str], int]:
+    """Census names interleaved by rank (an attacker tries both lists in parallel), then the unordered extras."""
+    female = [fold(w) for w in read_lines(RAW / "names" / "female_names.txt")]
+    male = [fold(w) for w in read_lines(RAW / "names" / "male_names.txt")]
+    ranked = []
+    for i in range(max(len(female), len(male))):
+        ranked += [lst[i] for lst in (female, male) if i < len(lst)]
+    ranked = dedupe(ranked)
+    extra = [fold(w) for w in read_lines(RAW / "names" / "seclists_names.txt", "utf-8")]
+    known = set(ranked)
+    return ranked + dedupe(w for w in extra if w not in known), len(ranked)
+
+
+def load_spanish() -> list[str]:
+    words = (fold(line.split(" ")[0]) for line in read_lines(RAW / "spanish" / "es_50k.txt", "utf-8"))
+    return dedupe(words)[:SPANISH_LIMIT]
+
+
 def main() -> None:
+    names, names_ranked = load_names()
+    lists = {
+        "passwords": load_passwords(),
+        "english": load_english(),
+        "names": names,
+        "spanish": load_spanish(),
+    }
     data = {"sources": {}}
-    for key, src in SOURCES.items():
-        words = load(RAW / src["file"])
+    for key, words in lists.items():
         data[key] = "\n".join(words)
-        data["sources"][key] = {"name": src["name"], "url": src["url"], "count": len(words)}
-        print(f"{key}: {len(words):,} entries from {src['file']}")
+        data["sources"][key] = dict(SOURCES[key], count=len(words))
+        print(f"{key}: {len(words):,} entries")
+    data["sources"]["names"]["ranked"] = names_ranked
+    print(f"  (names: first {names_ranked:,} in frequency order, the rest unordered)")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, ensure_ascii=True)

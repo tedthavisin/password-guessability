@@ -224,7 +224,8 @@
       const parts = est.rules.segments.map((s) =>
         `<div class="piece"><code>${esc(s.token)}</code><div>${esc(s.label)}</div><div>≈ ${E.formatGuesses(s.log10)} guesses${s.floored ? ' (minimum per piece)' : ''}</div></div>`);
       const k = est.rules.orderFactor;
-      if (k > 1) parts.push(`<div class="piece"><code>${k}!</code><div>orderings of ${k} pieces</div><div>× ${factorial(k).toLocaleString('en-US')}</div></div>`);
+      const after = est.rules.segments[0].kind === 'lead-in' ? ' after the lead-in' : '';
+      if (k > 1) parts.push(`<div class="piece"><code>${k}!</code><div>orderings of the ${k} pieces${after}</div><div>× ${factorial(k).toLocaleString('en-US')}</div></div>`);
       $('pieces').innerHTML = parts.join('<span class="op">×</span>') +
         `<span class="op">=</span><div class="piece"><code>${E.formatGuesses(est.rules.log10)}</code><div>guesses in total</div></div>`;
     }
@@ -535,8 +536,10 @@
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== tab) setTab(t); });
 
-  $('footer').innerHTML = `Dictionary: <a href="${window.WORDLISTS.sources.passwords.url}">${esc(window.WORDLISTS.sources.passwords.name)}</a>. ` +
-    `Base words also from <a href="${window.WORDLISTS.sources.english.url}">${esc(window.WORDLISTS.sources.english.name)}</a>. ` +
+  const src = window.WORDLISTS.sources;
+  const link = (s) => `<a href="${s.url}">${esc(s.name)}</a>`;
+  $('footer').innerHTML = `Dictionary: ${link(src.passwords)}. ` +
+    `Base words and names from ${['english', 'names', 'spanish'].filter((k) => src[k]).map((k) => link(src[k])).join('; ')}. ` +
     `Breach dump and evidence: ${esc(EV.source)} (${EV.rockyou.accounts.toLocaleString('en-US')} accounts). Offline speeds: one RTX 4090, ` +
     `<a href="https://gist.github.com/Chick3nman/32e662a5bb63bc4f51b847bb422222fd">hashcat v6.2.6 benchmark</a>; iterated hashes scaled to the cost shown. ` +
     `Online speeds follow zxcvbn's scenarios. Rule model inspired by PCFG (Weir et al., IEEE S&amp;P 2009) and zxcvbn (Wheeler, USENIX Security 2016). ` +

@@ -3,8 +3,9 @@
  *
  *   1. Brute force   : try every string over the password's character classes, shortest first.
  *   2. Dictionary    : try a frequency-ordered leaked-password list in order (guesses = rank).
- *   3. Rule-based    : dictionary words + mangling rules (capitalization, leetspeak, reversal)
- *                      combined with digits, years, dates, sequences, keyboard walks, repeats.
+ *   3. Rule-based    : dictionary words, first names and Spanish words + mangling rules (capitalization,
+ *                      leetspeak, reversal, text-speak) combined with digits, years, dates, sequences,
+ *                      keyboard walks, repeats, and lead-ins such as "ilove" at the start.
  *                      Scored with a minimum-cost segmentation, in the spirit of PCFG (Weir et al.,
  *                      IEEE S&P 2009) and zxcvbn (Wheeler, USENIX Security 2016).
  *
@@ -54,23 +55,57 @@
 
   let PASSWORD_RANK = new Map(); // exact password -> rank in the leaked list (1-based)
   let WORD_RANK = new Map();     // lowercase base word -> best rank across all lists
+  let WORD_KIND = new Map();     // lowercase base word -> which list gave that rank ('word', 'name', 'Spanish word')
   let LIST_SIZE = 0;
+
+  // Text-speak spellings an attacker tries alongside the word they stand for (costs 2x that word).
+  // Hand-written; the long forms are all in the word lists. Common ones that are already list entries
+  // themselves (luv, ur, thx, boyz...) are left out, since the list rank is used for those.
+  const TEXTSPEAK = {
+    luvs: 'loves', iluv: 'ilove', luvu: 'loveyou', ilu: 'iloveyou', ily: 'iloveyou', luvya: 'loveya',
+    '4eva': 'forever', '4evr': 'forever', '4evah': 'forever',
+    bby: 'baby', babi: 'baby', boi: 'boy', gurl: 'girl', grl: 'girl', gurlz: 'girls', lyk: 'like', urs: 'yours',
+  };
+
+  const rk = (r) => `(rank ${r.toLocaleString('en-US')})`;
+
+  // Lead-ins that start many passwords ("ilove" + a name). Hand-written, most common first.
+  // A lead-in only counts at the very start, and because its position is fixed it is not part
+  // of the k! ordering factor.
+  const LEAD_INS = [
+    'ilove', 'iloveyou', 'iluv', 'ilu', 'ilovemy', 'imiss', 'imissyou', 'mylove', 'my', 'love', 'lil', 'baby',
+    'sexy', 'teamo', 'tequiero', 'iam', 'im', 'mr', 'mrs', 'miss', 'big', 'the',
+  ];
+  const LEAD_IN_RANK = new Map(LEAD_INS.map((w, i) => [w, i + 1]));
 
   function init(wordlists) {
     PASSWORD_RANK = new Map();
     WORD_RANK = new Map();
+    WORD_KIND = new Map();
+    const offer = (w, r, kind) => {
+      const l = w.toLowerCase();
+      if (l && (!WORD_RANK.has(l) || WORD_RANK.get(l) > r)) { WORD_RANK.set(l, r); WORD_KIND.set(l, kind); }
+    };
     const pw = (wordlists.passwords || '').split('\n');
     LIST_SIZE = pw.length;
     pw.forEach((p, i) => {
       if (!PASSWORD_RANK.has(p)) PASSWORD_RANK.set(p, i + 1);
-      const l = p.toLowerCase();
-      if (!WORD_RANK.has(l)) WORD_RANK.set(l, i + 1);
+      offer(p, i + 1, 'word');
     });
-    (wordlists.english || '').split('\n').forEach((w, i) => {
-      const l = w.toLowerCase();
-      const r = i + 1;
-      if (!WORD_RANK.has(l) || WORD_RANK.get(l) > r) WORD_RANK.set(l, r);
-    });
+    (wordlists.english || '').split('\n').forEach((w, i) => offer(w, i + 1, 'word'));
+    // Names past the ranked census part are unordered, so each costs the whole list.
+    const names = (wordlists.names || '').split('\n');
+    const ranked = (wordlists.sources && wordlists.sources.names && wordlists.sources.names.ranked) || names.length;
+    names.forEach((w, i) => offer(w, i < ranked ? i + 1 : names.length, 'name'));
+    (wordlists.spanish || '').split('\n').forEach((w, i) => offer(w, i + 1, 'Spanish word'));
+  }
+
+  // Rank and label of a lowercase string read as a known word, a text-speak spelling of one, or neither.
+  function wordLookup(l) {
+    if (WORD_RANK.has(l)) return { r: WORD_RANK.get(l), what: `${WORD_KIND.get(l)} "${l}"` };
+    const t = TEXTSPEAK[l];
+    if (t && WORD_RANK.has(t)) return { r: WORD_RANK.get(t) * 2, what: `text-speak "${l}" for "${t}"` };
+    return null;
   }
 
   // ---------------------------------------------------------------------------
@@ -220,27 +255,33 @@
 
         if (len > MAX_WORD) continue;
 
-        // Dictionary word (exact, capitalized, reversed, leetspeak).
-        if (WORD_RANK.has(l)) {
-          const r = WORD_RANK.get(l), cap = capVariations(s);
-          add(i, j, r * cap, 'word', `word "${l}" (rank ${r.toLocaleString('en-US')})` + (cap > 1 ? ` × ${cap} capitalizations` : ''));
+        // Lead-in, then dictionary word, name or text-speak (exact, capitalized, reversed, leetspeak).
+        if (i === 0 && j < n && LEAD_IN_RANK.has(l)) {
+          const cap = capVariations(s);
+          add(i, j, LEAD_IN_RANK.get(l) * cap, 'lead-in', `lead-in "${l}"` + (cap > 1 ? ` × ${cap} caps` : ''));
+        }
+        const w = wordLookup(l);
+        if (w) {
+          const cap = capVariations(s);
+          add(i, j, w.r * cap, 'word', `${w.what} ${rk(w.r)}` + (cap > 1 ? ` × ${cap} capitalizations` : ''));
         }
         const rev = l.split('').reverse().join('');
-        if (len >= 3 && rev !== l && WORD_RANK.has(rev)) {
-          const r = WORD_RANK.get(rev), cap = capVariations(s);
-          add(i, j, r * cap * 2, 'word', `reversed word "${rev}" (rank ${r.toLocaleString('en-US')})` + (cap > 1 ? ` × ${cap} caps` : ''));
+        const wr = len >= 3 && rev !== l ? wordLookup(rev) : null;
+        if (wr) {
+          const cap = capVariations(s);
+          add(i, j, wr.r * cap * 2, 'word', `reversed ${wr.what} ${rk(wr.r)}` + (cap > 1 ? ` × ${cap} caps` : ''));
         }
         if (len >= 3 && /[a-zA-Z]/.test(s) && /^[a-zA-Z0-9@!$+%|(<{\[]+$/.test(s) && [...s].some((c) => LEET[c])) {
           const { variants, subs } = unleetVariants(s);
           let best = null;
           for (const v of variants) {
-            const r = WORD_RANK.get(v);
-            if (r && (!best || r < best.r)) best = { v, r };
+            const hit = wordLookup(v);
+            if (hit && (!best || hit.r < best.r)) best = hit;
           }
           if (best) {
             const cap = capVariations(s), leet = Math.pow(2, subs);
             add(i, j, best.r * cap * leet, 'word',
-              `word "${best.v}" (rank ${best.r.toLocaleString('en-US')}) × ${leet} leetspeak` + (cap > 1 ? ` × ${cap} caps` : ''));
+              `${best.what} ${rk(best.r)} × ${leet} leetspeak` + (cap > 1 ? ` × ${cap} caps` : ''));
           }
         }
 
@@ -271,9 +312,14 @@
     const K = Math.min(n, 12);
     const best = Array.from({ length: n + 1 }, () => new Array(K + 1).fill(Infinity));
     const back = Array.from({ length: n + 1 }, () => new Array(K + 1).fill(null));
+    // best[j][k]: cheapest way to cover pw[0..j) with k ordered pieces (a leading lead-in is not counted in k).
     best[0][0] = 0;
     for (let j = 1; j <= n; j++) {
       for (const m of byEnd[j]) {
+        if (m.kind === 'lead-in') {
+          if (m.log10 < best[j][0]) { best[j][0] = m.log10; back[j][0] = m; }
+          continue;
+        }
         for (let k = 1; k <= K; k++) {
           const prev = best[m.i][k - 1];
           if (prev === Infinity) continue;
@@ -290,10 +336,11 @@
     }
     const segments = [];
     let j = n, k = bestK;
-    while (j > 0 && k > 0) {
+    while (j > 0) {
       const m = back[j][k];
       segments.unshift({ token: m.token, kind: m.kind, label: m.label, log10: m.log10, floored: m.floored });
-      j = m.i; k--;
+      j = m.i;
+      if (m.kind !== 'lead-in') k--;
     }
     return { log10: bestTotal, segments, orderFactor: bestK };
   }
