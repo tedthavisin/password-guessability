@@ -1,0 +1,43 @@
+{
+  "note": "Spearman rho of the model as of the project checkpoint (Nov 15), on the same samples. Written by build_eval_data.js --save-baseline.",
+  "seeds": {
+    "tune": 435,
+    "test": 2026
+  },
+  "rho": {
+    "tune": {
+      "all": {
+        "n": 1451,
+        "ours": 0.789,
+        "meter": 0.411
+      },
+      "inList": {
+        "n": 779,
+        "ours": 0.698,
+        "meter": 0.161
+      },
+      "notInList": {
+        "n": 672,
+        "ours": 0.205,
+        "meter": 0.235
+      }
+    },
+    "test": {
+      "all": {
+        "n": 1802,
+        "ours": 0.728,
+        "meter": 0.393
+      },
+      "inList": {
+        "n": 820,
+        "ours": 0.591,
+        "meter": 0.263
+      },
+      "notInList": {
+        "n": 982,
+        "ours": 0.268,
+        "meter": 0.216
+      }
+    }
+  }
+}

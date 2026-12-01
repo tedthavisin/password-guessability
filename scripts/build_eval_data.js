@@ -1,13 +1,20 @@
-// Build prototype/evaldata.js: the two RockYou samples behind the "Breach dump" and "Evidence" tabs.
+// Build prototype/evaldata.js: the RockYou samples behind the "Evidence" and "Breach dump" tabs.
 //
-//   node scripts/build_eval_data.js [path/to/rockyou-withcount.txt]
+//   node scripts/build_eval_data.js [--save-baseline] [--tune-out=file.json] [path/to/rockyou-withcount.txt]
 //
 // Inputs:  RockYou with usage counts (SecLists, Passwords/Leaked-Databases/rockyou-withcount.txt.tar.gz),
 //          one "<count> <password>" per line, sorted by count, most used first.
 // Outputs: prototype/evaldata.js, loaded by the prototype with a <script> tag.
+//          With --save-baseline, also data/eval_baseline.json: the current model's scores, kept so later
+//          versions of the model can be compared with it on the same samples.
+//          With --tune-out, also the tuning sample's rows, for looking at where the model goes wrong.
 //
-// Ground truth comes from RockYou. The estimator's dictionaries come from a different source
-// (the xato.net list + English words), so the tool is not graded against its own word list.
+// Ground truth comes from RockYou. The estimator's dictionaries come from other sources
+// (the xato.net list, English and Spanish words, US first names), so the tool is not graded against its own list.
+//
+// Two evidence samples are drawn:
+//   tune: the sample looked at password by password while improving the rule-based model.
+//   test: a held-out sample, disjoint from tune, used only for the reported numbers.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,11 +24,19 @@ const ROOT = path.join(__dirname, '..');
 const E = require(path.join(ROOT, 'prototype', 'estimator.js'));
 E.init(require(path.join(ROOT, 'prototype', 'wordlists.js')));
 
-const FILE = process.argv[2] || path.join(ROOT, 'data', 'raw', 'rockyou', 'rockyou-withcount.txt');
+const args = process.argv.slice(2);
+const SAVE_BASELINE = args.includes('--save-baseline');
+const FILE = args.find((a) => !a.startsWith('--')) || path.join(ROOT, 'data', 'raw', 'rockyou', 'rockyou-withcount.txt');
 const OUT = path.join(ROOT, 'prototype', 'evaldata.js');
-const SEED = 435;
+const BASELINE = path.join(ROOT, 'data', 'eval_baseline.json');
+
+const SEED = 435;        // breach-dump sample, then the tuning sample (same random stream as the first version)
+const TEST_SEED = 2026;  // held-out sample
 const DUMP_ACCOUNTS = 10000; // accounts drawn for the breach-dump view
-const EVIDENCE_POINTS = 2000; // distinct passwords drawn for the evidence scatter
+// Draws spread evenly over log(rank). Near the top of the list several draws land on the same rank,
+// so each sample ends up with fewer distinct passwords than draws.
+const TUNE_DRAWS = 2000;
+const TEST_DRAWS = 3000;
 
 function mulberry32(a) {
   return function () {
@@ -31,7 +46,6 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const rand = mulberry32(SEED);
 
 function parse(line) {
   const m = /^ *(\d+) (.*)$/.exec(line);
@@ -64,6 +78,40 @@ function spearman(x, y) {
   return sxy / Math.sqrt(sxx * syy);
 }
 
+// Evidence rows: [password, rockyouCount, rockyouRank, log10Guesses, meterScore, inPublicList]
+const round3 = (v) => Math.round(v * 1000) / 1000;
+const rhoOurs = (rs) => spearman(rs.map((r) => r[2]), rs.map((r) => r[3]));
+const rhoMeter = (rs) => spearman(rs.map((r) => r[2]), rs.map((r) => r[4]));
+
+// 95% bootstrap interval for (ours - meter): resample passwords with replacement, fixed seed.
+function diffInterval(rs, reps = 1000) {
+  const rand = mulberry32(7);
+  const diffs = [];
+  for (let b = 0; b < reps; b++) {
+    const s = Array.from({ length: rs.length }, () => rs[Math.floor(rand() * rs.length)]);
+    diffs.push(rhoOurs(s) - rhoMeter(s));
+  }
+  diffs.sort((a, b) => a - b);
+  return [round3(diffs[Math.floor(reps * 0.025)]), round3(diffs[Math.ceil(reps * 0.975) - 1])];
+}
+
+function rhoGroups(rows, withInterval) {
+  const group = (rs) => Object.assign(
+    { n: rs.length, ours: round3(rhoOurs(rs)), meter: round3(rhoMeter(rs)) },
+    withInterval ? { diff95: diffInterval(rs) } : {});
+  return { all: group(rows), inList: group(rows.filter((r) => r[5])), notInList: group(rows.filter((r) => !r[5])) };
+}
+
+function logRankSample(rand, draws, repeated, exclude) {
+  const out = new Set();
+  for (let k = 0; k < draws; k++) {
+    const u = (k + rand()) / draws;
+    const i = Math.min(repeated - 1, Math.floor(Math.exp(u * Math.log(repeated))));
+    if (!exclude || !exclude.has(i)) out.add(i);
+  }
+  return out;
+}
+
 async function main() {
   // Pass 1: counts per line, totals, tie groups.
   const counts = [];
@@ -83,7 +131,9 @@ async function main() {
     i = j + 1;
   }
 
-  // Sample A: accounts drawn uniformly from all 32.6M, so popular passwords recur as often as in the breach.
+  const rand = mulberry32(SEED);
+
+  // Breach-dump sample: accounts drawn uniformly from all 32.6M, so popular passwords recur as often as in the breach.
   const draws = Array.from({ length: DUMP_ACCOUNTS }, () => Math.floor(rand() * accounts)).sort((a, b) => a - b);
   const dumpHits = new Map(); // line index -> accounts drawn
   let cum = 0, d = 0;
@@ -92,16 +142,15 @@ async function main() {
     while (d < draws.length && draws[d] < cum) { dumpHits.set(i, (dumpHits.get(i) || 0) + 1); d++; }
   }
 
-  // Sample B: distinct passwords used 2+ times, spread evenly over log(rank) so head and tail both show.
-  const evid = new Set();
-  for (let k = 0; k < EVIDENCE_POINTS; k++) {
-    const u = (k + rand()) / EVIDENCE_POINTS;
-    evid.add(Math.min(repeated - 1, Math.floor(Math.exp(u * Math.log(repeated)))));
-  }
+  // Evidence samples: distinct passwords used 2+ times, spread evenly over log(rank) so head and tail both show.
+  // The held-out sample leaves out everything in the tuning sample, so it is disjoint by construction.
+  // (The most popular ~100 passwords are therefore only in the tuning sample.)
+  const tune = logRankSample(rand, TUNE_DRAWS, repeated);
+  const test = logRankSample(mulberry32(TEST_SEED), TEST_DRAWS, repeated, tune);
 
   // Pass 2: fetch the passwords for the chosen lines.
   const want = new Map();
-  await eachLine((p, i) => { if (dumpHits.has(i) || evid.has(i)) want.set(i, p.pw); });
+  await eachLine((p, i) => { if (dumpHits.has(i) || tune.has(i) || test.has(i)) want.set(i, p.pw); });
 
   const score = (pw) => {
     const est = E.estimate(pw);
@@ -113,26 +162,47 @@ async function main() {
     const s = score(want.get(i));
     dump.push([want.get(i), n, s.g, s.list, s.meter]);
   }
-  const evidence = [];
-  for (const i of [...evid].sort((a, b) => a - b)) {
-    const pw = want.get(i);
-    const s = score(pw);
-    evidence.push([pw, counts[i], rankOf[i], s.g, s.meter, s.list]);
+  const evidenceRows = (set) => [...set].sort((a, b) => a - b).map((i) => {
+    const pw = want.get(i), s = score(pw);
+    return [pw, counts[i], rankOf[i], s.g, s.meter, s.list];
+  });
+  const tuneRows = evidenceRows(tune), testRows = evidenceRows(test);
+  const tuneOut = args.find((a) => a.startsWith('--tune-out='));
+  if (tuneOut) fs.writeFileSync(tuneOut.slice(11), JSON.stringify(tuneRows));
+  const rho = { tune: rhoGroups(tuneRows, false), test: rhoGroups(testRows, true) };
+
+  const fmt = (g) => `ours ${g.ours.toFixed(2)} vs meter ${g.meter.toFixed(2)} (n=${g.n}` +
+    (g.diff95 ? `, difference 95% CI ${g.diff95[0].toFixed(2)} to ${g.diff95[1].toFixed(2)})` : ')');
+  console.log(`dump sample: ${DUMP_ACCOUNTS} accounts, ${dump.length} distinct passwords`);
+  for (const k of ['tune', 'test']) {
+    console.log(`${k}: all ${fmt(rho[k].all)}; in list ${fmt(rho[k].inList)}; not in list ${fmt(rho[k].notInList)}`);
   }
 
-  const rho = {
-    ours: spearman(evidence.map((e) => e[2]), evidence.map((e) => e[3])),
-    meter: spearman(evidence.map((e) => e[2]), evidence.map((e) => e[4])),
-  };
-  console.log(`dump sample: ${DUMP_ACCOUNTS} accounts, ${dump.length} distinct passwords`);
-  console.log(`evidence: ${evidence.length} passwords; Spearman vs. RockYou rank: ours ${rho.ours.toFixed(3)}, meter ${rho.meter.toFixed(3)}`);
+  if (SAVE_BASELINE) {
+    fs.writeFileSync(BASELINE, JSON.stringify({
+      note: 'Spearman rho of the model as of the project checkpoint (Nov 15), on the same samples. Written by build_eval_data.js --save-baseline.',
+      seeds: { tune: SEED, test: TEST_SEED }, rho,
+    }, null, 2) + '\n');
+    console.log(`wrote ${path.relative(ROOT, BASELINE)}`);
+  }
+  let baseline = null;
+  if (fs.existsSync(BASELINE)) {
+    const b = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+    const same = b.seeds.tune === SEED && b.seeds.test === TEST_SEED && b.rho.test.all.n === rho.test.all.n && b.rho.tune.all.n === rho.tune.all.n;
+    if (same) baseline = b.rho;
+    else console.warn('warning: data/eval_baseline.json was made on different samples; not included');
+  }
 
   const data = {
     source: 'RockYou (2009 breach), with usage counts, via SecLists',
-    seed: SEED,
+    seeds: { dumpAndTune: SEED, test: TEST_SEED },
     rockyou: { accounts, distinct: lines, repeated },
     dump: { accounts: DUMP_ACCOUNTS, fields: ['password', 'accountsInSample', 'log10Guesses', 'inPublicList', 'meterScore'], rows: dump },
-    evidence: { fields: ['password', 'rockyouCount', 'rockyouRank', 'log10Guesses', 'meterScore', 'inPublicList'], rows: evidence, spearman: rho },
+    evidence: {
+      fields: ['password', 'rockyouCount', 'rockyouRank', 'log10Guesses', 'meterScore', 'inPublicList'],
+      rows: testRows, // the held-out sample; the charts show these
+      rho, baseline,
+    },
   };
   fs.writeFileSync(OUT,
     '// Generated by scripts/build_eval_data.js. Do not edit by hand.\n' +

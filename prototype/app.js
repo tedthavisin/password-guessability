@@ -425,28 +425,7 @@
   }
 
   // ---- Evidence view --------------------------------------------------------------------------------
-  function avgRanks(v) {
-    const idx = v.map((x, i) => i).sort((a, b) => v[a] - v[b]);
-    const r = new Array(v.length);
-    for (let i = 0; i < idx.length;) {
-      let j = i;
-      while (j + 1 < idx.length && v[idx[j + 1]] === v[idx[i]]) j++;
-      for (let k = i; k <= j; k++) r[idx[k]] = (i + j) / 2 + 1;
-      i = j + 1;
-    }
-    return r;
-  }
-  function spearman(x, y) {
-    const rx = avgRanks(x), ry = avgRanks(y), n = x.length;
-    const mx = rx.reduce((a, b) => a + b) / n, my = ry.reduce((a, b) => a + b) / n;
-    let sxy = 0, sxx = 0, syy = 0;
-    for (let i = 0; i < n; i++) { const dx = rx[i] - mx, dy = ry[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
-    return sxy / Math.sqrt(sxx * syy);
-  }
-  const rhoOf = (rows) => ({
-    ours: spearman(rows.map((r) => r[2]), rows.map((r) => r[3])),
-    meter: spearman(rows.map((r) => r[2]), rows.map((r) => r[4])),
-  });
+  // Correlations are computed by scripts/build_eval_data.js; this view only displays them.
   function medianLine(points) {
     const bins = new Map();
     for (const p of points) {
@@ -462,19 +441,34 @@
   }
 
   function renderEvidence() {
-    const rows = EV.evidence.rows; // [password, count, rank, log10Guesses, meterScore, inList]
+    const rows = EV.evidence.rows; // held-out sample: [password, count, rank, log10Guesses, meterScore, inList]
     const inList = rows.filter((r) => r[5]), notIn = rows.filter((r) => !r[5]);
-    const all = rhoOf(rows), a = rhoOf(inList), b = rhoOf(notIn);
+    const { test, tune } = EV.evidence.rho;
+    const base = EV.evidence.baseline;
+    const all = test.all, b = test.notInList;
     const f = (v) => v.toFixed(2);
+    const num = (n) => n.toLocaleString('en-US');
 
-    $('ev-headline').textContent = `Our estimate tracks real-world popularity (ρ = ${f(all.ours)}); the conventional meter only partly does (ρ = ${f(all.meter)}).`;
-    const tail = Math.abs(b.ours - b.meter) < 0.05 ? `the two are about even (ρ = ${f(b.ours)} vs. ${f(b.meter)})`
-      : b.ours > b.meter ? `ours still leads (ρ = ${f(b.ours)} vs. ${f(b.meter)})` : `the meter does slightly better (ρ = ${f(b.meter)} vs. ${f(b.ours)})`;
-    $('ev-intro').textContent = `Most of that lead comes from knowing which passwords leak. On the ${notIn.length.toLocaleString('en-US')} sampled passwords ` +
-      `that are not in our leaked-password list, ${tail}. Popularity among rare passwords is hard for either estimator to see.`;
-    $('ev-table').innerHTML = [['All sampled passwords', rows.length, all], ['Also in our leaked-password list', inList.length, a],
-      ['Not in our list', notIn.length, b]].map(([l, n, r]) =>
-      `<tr><td>${l}</td><td class="num">${n.toLocaleString('en-US')}</td><td class="num">${f(r.ours)}</td><td class="num">${f(r.meter)}</td></tr>`).join('');
+    $('ev-headline').textContent = `On held-out passwords, our estimate tracks real-world popularity far better than the conventional meter ` +
+      `(ρ = ${f(all.ours)} vs. ${f(all.meter)}).`;
+    const ci = b.diff95;
+    const gap = `ρ = ${f(b.ours)} vs. ${f(b.meter)}; difference ${f(b.ours - b.meter)}, 95% interval ${f(ci[0])} to ${f(ci[1])}`;
+    const tail = ci[0] > 0 ? `our lead is smaller but still there (${gap})`
+      : ci[1] < 0 ? `the meter does better (${gap})` : `the two are statistically tied (${gap})`;
+    const then = base ? ` At the project checkpoint our model scored ${f(base.test.notInList.ours)} on these; first names, Spanish words, ` +
+      'text-speak and lead-ins like “ilove…” raised it.' : '';
+    $('ev-intro').textContent = `Most of that lead comes from knowing which passwords have leaked before. On the ${num(b.n)} held-out passwords ` +
+      `that are not in our leaked-password list, ${tail}.${then} Popularity among rare passwords is hard for either estimator to see.`;
+
+    const groups = (g) => [['All', g.all], ['In our leaked-password list', g.inList], ['Not in our list', g.notInList]];
+    const row = (label, r, then, muted) => `<tr${muted ? ' class="muted"' : ''}><td>${label}</td><td class="num">${num(r.n)}</td>` +
+      `<td class="num"><b>${f(r.ours)}</b></td><td class="num">${f(r.meter)}</td><td class="num">${then ? f(then.ours) : '–'}</td></tr>`;
+    const section = (title) => `<tr class="group"><td colspan="5">${title}</td></tr>`;
+    $('ev-table').innerHTML =
+      section('Held-out sample (reported; never looked at while changing the model)') +
+      groups(test).map(([l, r], i) => row(l, r, base && groups(base.test)[i][1])).join('') +
+      section('Tuning sample (looked at password by password while improving the model)') +
+      groups(tune).map(([l, r], i) => row(l, r, base && groups(base.tune)[i][1], true)).join('');
 
     const c1 = css('--series-1'), c2 = css('--series-2');
     const legend = $('ev-legend');
@@ -519,10 +513,11 @@
       label: 'Our estimated guesses vs RockYou rank',
     }));
     const share = Math.round((100 * inList.length) / rows.length);
-    $('ev-method').textContent = `${rows.length.toLocaleString('en-US')} distinct passwords used at least twice in RockYou ` +
-      `(${EV.rockyou.repeated.toLocaleString('en-US')} such passwords out of ${EV.rockyou.distinct.toLocaleString('en-US')} distinct), ` +
-      `sampled evenly across log rank with a fixed seed; equally popular passwords share an averaged rank. Our word lists come from a ` +
-      `different leak collection (xato.net), yet ${share}% of the sample appears there too.`;
+    $('ev-method').textContent = `Charts show the held-out sample: ${num(rows.length)} distinct passwords used at least twice in RockYou ` +
+      `(${num(EV.rockyou.repeated)} such passwords out of ${num(EV.rockyou.distinct)} distinct), sampled evenly across log rank with a ` +
+      `fixed seed and leaving out every password in the tuning sample (so the ~100 most popular passwords appear only there). ` +
+      `Equally popular passwords share an averaged rank. Our leaked-password list comes from a different collection (xato.net), ` +
+      `yet ${share}% of the sample appears there too. The 95% interval comes from 1,000 bootstrap resamples.`;
   }
 
   // ---- render loop ---------------------------------------------------------------------------------------

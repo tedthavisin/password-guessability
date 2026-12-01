@@ -178,6 +178,9 @@
   table.data th, table.data td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
   table.data th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
   table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data tr.group td { font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 14px; }
+  table.data tr.muted td { color: var(--muted); }
+  table.data tr.muted td b { font-weight: 400; }
   .nt { text-transform: none; }
   details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 8px; }
 
@@ -356,7 +359,7 @@
       <p class="note" id="ev-intro" style="margin-top:0"></p>
       <div style="overflow-x:auto">
       <table class="data" style="margin-top:12px">
-        <thead><tr><th>Passwords in the sample</th><th class="num">Count</th><th class="num">Ours <span class="nt">ρ</span></th><th class="num">Meter <span class="nt">ρ</span></th></tr></thead>
+        <thead><tr><th>Passwords</th><th class="num">Count</th><th class="num">Ours <span class="nt">ρ</span></th><th class="num">Meter <span class="nt">ρ</span></th><th class="num">Ours at checkpoint <span class="nt">ρ</span></th></tr></thead>
         <tbody id="ev-table"></tbody>
       </table>
       </div>
