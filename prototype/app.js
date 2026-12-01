@@ -420,7 +420,7 @@
 
   function crackTimes(sc) {
     const r = E.resolveScenario(Object.assign({}, state, sc));
-    return EV.dump.rows.map(([, n, g, inList, meter]) => ({ n, meter, t: r.precomputed && inList ? 0 : Math.pow(10, g) / r.rate }))
+    return EV.dump.rows.map(([, n, g, inList]) => ({ n, t: r.precomputed && inList ? 0 : Math.pow(10, g) / r.rate }))
       .sort((a, b) => a.t - b.t);
   }
   function shareWithin(items, seconds) {
@@ -488,24 +488,6 @@
       `<th class="num">${esc(REF.short[0].toUpperCase() + REF.short.slice(1))}</th></tr></thead><tbody>` +
       marks.map(([l, s]) => `<tr><td>${l}</td><td class="num">${pct(shareWithin(cur, s))}</td>` +
         `<td class="num">${pct(shareWithin(ref, s))}</td></tr>`).join('') + '</tbody></table>';
-
-    // Meter verdicts among accounts cracked within a day.
-    const byScore = [0, 0, 0, 0, 0];
-    let cracked = 0;
-    for (const it of cur) if (it.t <= 86400) { byScore[Math.min(it.meter, 4)] += it.n; cracked += it.n; }
-    if (!cracked) {
-      $('dump-meter-note').textContent = 'No sampled account is cracked within a day under this threat model.';
-      $('dump-meter').replaceChildren();
-      return;
-    }
-    const goodPlus = (byScore[3] + byScore[4]) / cracked;
-    $('dump-meter-note').textContent = `${cracked.toLocaleString('en-US')} sampled accounts fall within a day. ` +
-      `The meter rated ${pct(goodPlus)} of them Good or Strong. RockYou predates password-composition rules, ` +
-      `so most of its weak passwords also look weak; the meter's blind spot shows on modern “P@ssw0rd!”-style passwords (Password and Compare views).`;
-    Charts.segbar($('dump-meter'), {
-      parts: METER_NAMES.map((name, i) => ({ name, value: byScore[i], color: css(`--ramp-${i + 1}`), ink: css(`--ramp-ink-${i + 1}`) })),
-      format: (v, share) => `${v.toLocaleString('en-US')} accounts (${pct(share)})`,
-    });
   }
 
   // ---- Evidence view --------------------------------------------------------------------------------

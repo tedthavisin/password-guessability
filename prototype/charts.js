@@ -2,7 +2,6 @@
  * charts.js: small hand-rolled SVG charts for the prototype (no dependencies).
  *   Charts.line(el, opts)    line chart with a snapping crosshair + tooltip
  *   Charts.scatter(el, opts) scatter with a nearest-point tooltip and an optional median line
- *   Charts.segbar(el, opts)  one whole split into parts (tall segmented bar) + legend
  * Colours come from CSS custom properties, so light/dark themes swap in one place.
  * Any text that comes from data is inserted with textContent.
  */
@@ -165,40 +164,5 @@
     draw();
   }
 
-  // ---------------------------------------------------------------------------
-  // Tall segmented bar. opts: { parts:[{name, value, color, ink}], format(v, share) }
-  // ---------------------------------------------------------------------------
-  function segbar(el, opts) {
-    el.replaceChildren();
-    const total = opts.parts.reduce((a, p) => a + p.value, 0);
-    const bar = document.createElement('div'); bar.className = 'segbar';
-    const legend = document.createElement('div'); legend.className = 'legend';
-    const tip = tooltip(el);
-    for (const p of opts.parts) {
-      const share = total ? p.value / total : 0;
-      if (p.value > 0) {
-        const b = document.createElement('div');
-        b.style.flex = `${share} 1 0`; b.style.background = p.color; b.style.color = p.ink; b.tabIndex = 0;
-        const label = `${Math.round(share * 100)}%`;
-        b.setAttribute('aria-label', `${p.name}: ${opts.format(p.value, share)}`);
-        if (share >= 0.07) b.textContent = label;
-        const show = () => {
-          const r = b.getBoundingClientRect(), er = el.getBoundingClientRect();
-          showTip(tip, el, r.left - er.left + r.width / 2, r.top - er.top, { title: p.name, rows: [{ value: opts.format(p.value, share) }] });
-        };
-        b.addEventListener('pointerenter', show); b.addEventListener('focus', show);
-        b.addEventListener('pointerleave', () => { tip.style.display = 'none'; }); b.addEventListener('blur', () => { tip.style.display = 'none'; });
-        bar.appendChild(b);
-      }
-      const item = document.createElement('span'); item.className = 'legend-item';
-      const sw = document.createElement('span'); sw.className = 'key-rect'; sw.style.background = p.color; item.appendChild(sw);
-      const t = document.createElement('span');
-      t.textContent = share > 0 && share < 0.07 ? `${p.name} ${share < 0.01 && share > 0 ? '<1' : Math.round(share * 100)}%` : p.name;
-      item.appendChild(t);
-      legend.appendChild(item);
-    }
-    el.appendChild(bar); el.appendChild(legend);
-  }
-
-  root.Charts = { line, scatter, segbar };
+  root.Charts = { line, scatter };
 })(typeof self !== 'undefined' ? self : this);

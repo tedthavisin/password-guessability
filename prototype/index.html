@@ -12,8 +12,6 @@
     --track: linear-gradient(90deg, #c62828 0%, #ef6c00 30%, #f9a825 52%, #7cb342 76%, #2e7d32 100%);
     /* chart tokens (validated: dataviz palette, light surface #ffffff) */
     --series-1: #2a78d6; --series-2: #eb6834; --ref: #898781; --grid: #ebeae4; --axis: #c3c2b7; --ink-2: #52514e;
-    --ramp-1: #86b6ef; --ramp-2: #5598e7; --ramp-3: #2a78d6; --ramp-4: #1c5cab; --ramp-5: #104281;
-    --ramp-ink-1: #0b0b0b; --ramp-ink-2: #0b0b0b; --ramp-ink-3: #ffffff; --ramp-ink-4: #ffffff; --ramp-ink-5: #ffffff;
     --radius: 12px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
@@ -21,16 +19,12 @@
       --bg: #141413; --surface: #1e1e1c; --surface-2: #2a2a27; --text: #ecebe6; --muted: #a3a29a;
       --border: #34342f; --accent: #8ea8ff; --warn-bg: #3a2c12; --warn-text: #ffd27a;
       --series-1: #3987e5; --series-2: #d95926; --ref: #898781; --grid: #2c2c2a; --axis: #383835; --ink-2: #c3c2b7;
-      --ramp-1: #184f95; --ramp-2: #256abf; --ramp-3: #3987e5; --ramp-4: #6da7ec; --ramp-5: #9ec5f4;
-      --ramp-ink-1: #ffffff; --ramp-ink-2: #ffffff; --ramp-ink-3: #ffffff; --ramp-ink-4: #0b0b0b; --ramp-ink-5: #0b0b0b;
     }
   }
   :root[data-theme="dark"] {
     --bg: #141413; --surface: #1e1e1c; --surface-2: #2a2a27; --text: #ecebe6; --muted: #a3a29a;
     --border: #34342f; --accent: #8ea8ff; --warn-bg: #3a2c12; --warn-text: #ffd27a;
     --series-1: #3987e5; --series-2: #d95926; --ref: #898781; --grid: #2c2c2a; --axis: #383835; --ink-2: #c3c2b7;
-    --ramp-1: #184f95; --ramp-2: #256abf; --ramp-3: #3987e5; --ramp-4: #6da7ec; --ramp-5: #9ec5f4;
-    --ramp-ink-1: #ffffff; --ramp-ink-2: #ffffff; --ramp-ink-3: #ffffff; --ramp-ink-4: #0b0b0b; --ramp-ink-5: #0b0b0b;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -165,11 +159,8 @@
   .tip-row span:last-child { color: var(--muted); }
   .key-line { display: inline-block; width: 14px; height: 2px; border-radius: 1px; flex: none; }
   .key-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-  .key-rect { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 8px 0; }
   .legend-item { display: inline-flex; align-items: center; gap: 6px; }
-  .segbar { display: flex; gap: 2px; height: 28px; }
-  .segbar div { border-radius: 4px; display: flex; align-items: center; padding-left: 8px; font-size: 12px; font-weight: 600; min-width: 2px; outline-offset: 2px; }
   .multiples { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
   .panel-title { font-weight: 600; }
   .panel-sub { font-size: 13px; color: var(--muted); }
@@ -212,8 +203,8 @@
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab" role="tab" data-tab="password">Password</button>
     <button class="tab" role="tab" data-tab="compare">Compare</button>
-    <button class="tab" role="tab" data-tab="dump">Breach dump</button>
     <button class="tab" role="tab" data-tab="evidence">Evidence</button>
+    <button class="tab" role="tab" data-tab="dump">Breach dump</button>
   </nav>
 
   <!-- ===== Password: input ===== -->
@@ -240,6 +231,7 @@
 
   <!-- ===== Breach dump: intro ===== -->
   <section class="card" data-tabs="dump" hidden>
+    <p class="eyebrow" style="margin:0 0 6px"><b>Projection, not evidence.</b> The crack times below come from our own estimates, so this view shows what the model implies; the Evidence tab is where the model is tested.</p>
     <p class="headline" id="dump-headline"></p>
     <p class="note" style="margin-top:0">A sample of <span id="dump-n"></span> real accounts from the RockYou breach, drawn in proportion to how many people used each password. RockYou stored passwords in plaintext; this view asks what each hashing choice would have bought its users. Each account's crack time is its estimated guesses divided by the attacker's speed, with the attacker working through guesses in order of likelihood.</p>
   </section>
@@ -356,11 +348,6 @@
       <div class="legend" id="dump-legend"></div>
       <div class="chart" id="dump-chart"></div>
       <details><summary>Show as a table</summary><div id="dump-table"></div></details>
-    </section>
-    <section class="card">
-      <h2>What the conventional meter said about the accounts cracked within a day</h2>
-      <p class="note" id="dump-meter-note" style="margin:0 0 10px"></p>
-      <div class="chart" id="dump-meter"></div>
     </section>
   </div>
 
