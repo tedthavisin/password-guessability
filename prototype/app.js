@@ -270,9 +270,15 @@
   ];
   const HELPS = 4; // at least 10^4 = 10,000x more guesses: about what one random dictionary word adds
 
+  const ADVICE_MAX_LENGTH = 64; // each row re-scores the password up to 7 times; long pastes would make typing lag
+
   let adviceRows = [];
   function renderAdvice(pw, est) {
     adviceRows = [];
+    if (pw.length > ADVICE_MAX_LENGTH) {
+      $('advice').innerHTML = `<tbody><tr><td class="empty">Skipped for passwords longer than ${ADVICE_MAX_LENGTH} characters.</td></tr></tbody>`;
+      return;
+    }
     for (const edit of EDITS) {
       if (edit.when && !edit.when(pw)) continue;
       let tries;

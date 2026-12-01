@@ -210,7 +210,7 @@
   <!-- ===== Password: input ===== -->
   <section class="card" data-tabs="password">
     <div class="pw-row">
-      <input id="pw" class="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a password" aria-label="Password to analyze">
+      <input id="pw" class="pw" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a password" aria-label="Password to analyze">
       <button class="btn" id="toggle" type="button" aria-pressed="false">Show</button>
     </div>
     <div class="examples" id="examples"><span>Try:</span></div>
@@ -221,9 +221,9 @@
   <section class="card" data-tabs="compare" hidden>
     <div class="cmp">
       <div><label class="field-label" for="cmp-a">Password A</label>
-        <input id="cmp-a" class="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="P@ssw0rd!"></div>
+        <input id="cmp-a" class="pw" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" value="P@ssw0rd!"></div>
       <div><label class="field-label" for="cmp-b">Password B</label>
-        <input id="cmp-b" class="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="correcthorsebatterystaple"></div>
+        <input id="cmp-b" class="pw" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" value="correcthorsebatterystaple"></div>
     </div>
     <div class="examples"><button class="btn" id="cmp-toggle" type="button" aria-pressed="false">Show both</button>
       <button class="btn" id="cmp-swap" type="button">Swap</button></div>
