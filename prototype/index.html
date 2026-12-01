@@ -181,6 +181,10 @@
   table.data tr.group td { font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 14px; }
   table.data tr.muted td { color: var(--muted); }
   table.data tr.muted td b { font-weight: 400; }
+  .advice td small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .advice .up { color: var(--ok); font-weight: 600; }
+  .advice .flat { color: var(--danger); font-weight: 600; }
+  .advice .btn { font-size: 12px; padding: 3px 9px; border-radius: 8px; }
   .nt { text-transform: none; }
   details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 8px; }
 
@@ -322,6 +326,14 @@
     <section class="card">
       <h2>How the rule-based attacker builds it</h2>
       <div class="pieces" id="pieces"><span class="empty">Type a password to see its structure.</span></div>
+    </section>
+
+    <section class="card">
+      <h2>What would actually make it stronger</h2>
+      <p class="note" style="margin:0 0 6px">Each row makes one change to your password and re-runs all three attacks under the threat model above.
+        Changes with random parts are scored as the middle result of 7 random tries.</p>
+      <div style="overflow-x:auto"><table class="data advice" id="advice"></table></div>
+      <p class="note">To pick random words or characters for real, use a password manager's generator; don't copy an example from this page.</p>
     </section>
   </div>
 

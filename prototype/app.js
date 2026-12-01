@@ -182,6 +182,8 @@
       ['r-bf', 'r-g', 'r-c'].forEach((id) => { $(id).textContent = '–'; $(`${id}-d`).innerHTML = '&nbsp;'; });
       clearSpectrum('row');
       $('pieces').innerHTML = '<span class="empty">Type a password to see its structure.</span>';
+      $('advice').innerHTML = '<tbody><tr><td class="empty">Type a password to see which changes help.</td></tr></tbody>';
+      adviceRows = [];
       return;
     }
     const est = E.estimate(pw);
@@ -229,7 +231,89 @@
       $('pieces').innerHTML = parts.join('<span class="op">×</span>') +
         `<span class="op">=</span><div class="piece"><code>${E.formatGuesses(est.rules.log10)}</code><div>guesses in total</div></div>`;
     }
+    renderAdvice(pw, est);
   }
+
+  // ---- "What would actually make it stronger" ------------------------------------------------------
+  // Each edit is applied to the password and scored by the same estimator. Random edits use a PRNG
+  // seeded by the password, so the table stays put while the threat model changes.
+  const ADVICE_SAMPLES = 7;
+  const RANDOM_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&*+-=?@^_~';
+  const LOOKALIKE = { a: '@', o: '0', e: '3', s: '$' };
+  const THIS_YEAR = String(new Date().getFullYear());
+  let adviceWords = null; // English words ranked 2,000-20,000: a large dictionary an attacker can't shortcut much
+  const words = () => adviceWords || (adviceWords = window.WORDLISTS.english.split('\n').slice(2000).filter((w) => /^[a-z]{4,}$/.test(w)));
+  function seeded(str) {
+    let a = 2166136261;
+    for (const c of str) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619); }
+    return () => {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const pick = (list, rnd) => list[Math.floor(rnd() * list.length)];
+  const EDITS = [
+    { label: 'Add one random word from a large dictionary', random: true, make: (pw, rnd) => pw + pick(words(), rnd) },
+    { label: 'Insert 4 random characters in the middle', random: true, make: (pw, rnd) => {
+      const m = Math.floor(pw.length / 2);
+      return pw.slice(0, m) + Array.from({ length: 4 }, () => pick(RANDOM_CHARS, rnd)).join('') + pw.slice(m);
+    } },
+    // A replacement, not an edit: only listed when it beats the current password by a wide margin.
+    { label: 'Use 4 random words instead (a passphrase)', random: true, replaces: true, make: (pw, rnd) => Array.from({ length: 4 }, () => pick(words(), rnd)).join('') },
+    { label: 'Capitalize the first letter', when: (pw) => /^[a-z]/.test(pw), make: (pw) => pw[0].toUpperCase() + pw.slice(1) },
+    { label: 'Swap letters for look-alikes (a→@, o→0, e→3, s→$)', when: (pw) => /[aoes]/.test(pw), make: (pw) => pw.replace(/[aoes]/g, (c) => LOOKALIKE[c]) },
+    { label: 'Add “1” at the end', make: (pw) => pw + '1' },
+    { label: 'Add “!” at the end', make: (pw) => pw + '!' },
+    { label: `Add the year (${THIS_YEAR}) at the end`, make: (pw) => pw + THIS_YEAR },
+  ];
+  const HELPS = 4; // at least 10^4 = 10,000x more guesses: about what one random dictionary word adds
+
+  let adviceRows = [];
+  function renderAdvice(pw, est) {
+    adviceRows = [];
+    for (const edit of EDITS) {
+      if (edit.when && !edit.when(pw)) continue;
+      let tries;
+      if (edit.random) {
+        const rnd = seeded(`${edit.label}\u0000${pw}`);
+        tries = Array.from({ length: ADVICE_SAMPLES }, () => edit.make(pw, rnd));
+      } else {
+        tries = [edit.make(pw)];
+      }
+      const scored = tries.map((p) => ({ pw: p, est: E.estimate(p) })).sort((a, b) => a.est.overall.log10 - b.est.overall.log10);
+      const mid = scored[Math.floor(scored.length / 2)];
+      const delta = mid.est.overall.log10 - est.overall.log10;
+      if (edit.replaces && delta < HELPS) continue;
+      adviceRows.push({ label: edit.label, pw: mid.pw, est: mid.est, t: E.times(mid.est, state), delta });
+    }
+    adviceRows.sort((a, b) => b.delta - a.delta);
+
+    const times = (d) => (d < 0.05 && d > -0.05 ? 'about the same'
+      : d < 0 ? `${d > -3 ? `${Math.round(Math.pow(10, -d)).toLocaleString('en-US')}×` : `10^${(-d).toFixed(1)}×`} fewer`
+      : d < 3 ? `×${Math.round(Math.pow(10, d)).toLocaleString('en-US')}` : `×10^${d.toFixed(1)}`);
+    const meter = (r) => (r.est.conventional.label === est.conventional.label ? `${r.est.conventional.label} <small>(no change)</small>`
+      : `${est.conventional.label} → <b>${r.est.conventional.label}</b>`);
+    const row = (r, i) => `<tr><td>${esc(r.label)}</td><td>${meter(r)}</td>` +
+      `<td class="num"><span class="${r.delta >= HELPS ? 'up' : 'flat'}">${times(r.delta)}</span><br><small>${E.formatGuesses(r.est.overall.log10)} guesses</small></td>` +
+      `<td class="num">${esc(timeText(r.t, 'overall'))}</td>` +
+      `<td class="num"><button class="btn" type="button" data-advice="${i}">Compare</button></td></tr>`;
+    const helps = adviceRows.filter((r) => r.delta >= HELPS), barely = adviceRows.filter((r) => r.delta < HELPS);
+    const group = (title, rows) => (rows.length ? `<tr class="group"><td colspan="5">${title}</td></tr>` +
+      rows.map((r) => row(r, adviceRows.indexOf(r))).join('') : '');
+    $('advice').innerHTML = '<thead><tr><th>Change</th><th>Conventional meter</th><th class="num">Guesses needed</th>' +
+      '<th class="num">Time, this threat model</th><th></th></tr></thead><tbody>' +
+      group('Helps a lot: at least 10,000× more guesses', helps) +
+      group('Looks stronger, helps little: under 10,000× more guesses', barely) + '</tbody>';
+  }
+  $('advice').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-advice]');
+    if (!b) return;
+    $('cmp-a').value = $('pw').value;
+    $('cmp-b').value = adviceRows[+b.dataset.advice].pw;
+    setTab('compare');
+  });
 
   // Breach presence (Have I Been Pwned range API, k-anonymity).
   let breachSeq = 0;
